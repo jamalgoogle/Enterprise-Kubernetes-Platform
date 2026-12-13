@@ -34,7 +34,7 @@ jobs:
     name: Secret detection (Gitleaks)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: {fetch-depth: 0}
       - uses: gitleaks/gitleaks-action@v2
         env:
@@ -45,7 +45,7 @@ jobs:
     name: Validate manifests, Helm chart and scripts
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: azure/setup-helm@v4
         with: {version: v3.16.3}
       - name: Install kubeconform and shellcheck
@@ -71,7 +71,7 @@ jobs:
       run:
         working-directory: apps/${{ matrix.service }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -105,7 +105,7 @@ jobs:
       matrix:
         service: [auth-service, products-service]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -120,7 +120,7 @@ jobs:
     name: Trivy filesystem + IaC scan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: aquasecurity/trivy-action@0.28.0
         with:
           scan-type: fs
@@ -136,7 +136,7 @@ jobs:
       - name: Skip when SonarQube is not configured
         if: env.SONAR_TOKEN == ''
         run: echo "SONAR_TOKEN not set - skipping (configure SONAR_TOKEN and SONAR_HOST_URL to enable)"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: env.SONAR_TOKEN != ''
         with: {fetch-depth: 0}
       - uses: SonarSource/sonarqube-scan-action@v4
@@ -159,7 +159,7 @@ jobs:
       IMAGE: ${{ needs.meta.outputs.prefix }}/${{ matrix.service }}
       TAG: ${{ needs.meta.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v3
 
       - name: Build image (local, for validation and scanning)

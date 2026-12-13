@@ -27,7 +27,7 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: hashicorp/setup-terraform@v3
         with: {terraform_version: "${{ env.TF_VERSION }}"}
       - run: terraform fmt -check -recursive terraform/aws-eks
@@ -53,7 +53,7 @@ jobs:
       - name: Skip when AWS is not configured
         if: env.AWS_ROLE_ARN == ''
         run: echo "AWS_ROLE_ARN not set - plan skipped (validation above still ran)"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: env.AWS_ROLE_ARN != ''
       - uses: hashicorp/setup-terraform@v3
         if: env.AWS_ROLE_ARN != ''
@@ -86,7 +86,7 @@ jobs:
       - name: Require AWS configuration
         if: env.AWS_ROLE_ARN == ''
         run: echo "::error::AWS_ROLE_ARN is not configured"; exit 1
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: hashicorp/setup-terraform@v3
         with: {terraform_version: "${{ env.TF_VERSION }}"}
       - uses: aws-actions/configure-aws-credentials@v4
