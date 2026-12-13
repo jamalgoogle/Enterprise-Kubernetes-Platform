@@ -14,7 +14,7 @@
     "test:integration": "node --test test/integration/*.integration.test.js"
   },
   "dependencies": {
-    "express": "^4.21.2",
+    "express": "^5.3.0",
     "pg": "^8.13.1",
     "bcryptjs": "^2.4.3",
     "jsonwebtoken": "^9.0.2",
