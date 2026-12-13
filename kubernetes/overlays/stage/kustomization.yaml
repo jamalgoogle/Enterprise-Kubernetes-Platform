@@ -1,0 +1,133 @@
+# STAGE overlay: base apps + data stores + ingress + per-environment config.
+# CI promotes releases by changing the `images[].newTag` values below (see .github/workflows/deploy-*.yml).
+# Secrets are NOT in Git: scripts/secrets-create.sh (local) or External Secrets (cloud) create them.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: ecommerce
+resources:
+- ../../base
+- ../../../databases/postgresql
+- ../../../databases/redis
+- ../../../databases/rabbitmq
+- ../../../networking/ingress/stage
+labels:
+- pairs:
+    environment: stage
+    managed-by: kustomize
+  includeSelectors: false
+  includeTemplates: true
+configMapGenerator:
+- name: app-config
+  literals:
+  - NODE_ENV=production
+  - LOG_LEVEL=info
+  - POSTGRES_HOST=postgresql
+  - POSTGRES_PORT=5432
+  - REDIS_HOST=redis
+  - REDIS_PORT=6379
+  - RABBITMQ_HOST=rabbitmq
+  - RABBITMQ_PORT=5672
+  - RABBITMQ_EXCHANGE=orders.events
+  - AUTH_SERVICE_URL=http://auth-service:3001
+  - PRODUCTS_SERVICE_URL=http://products-service:3002
+  - ORDERS_SERVICE_URL=http://orders-service:3003
+  - PAYMENTS_SERVICE_URL=http://payments-service:3004
+  - JWT_ISSUER=enterprise-k8s-platform
+  - JWT_TTL=1h
+  - ADMIN_EMAIL=admin@example.com
+  - CORS_ORIGINS=http://shop.stage.local:8082,https://shop.stage.local:8442
+  - SEED_SAMPLE_DATA=true
+  - RATE_LIMIT_PER_MINUTE=600
+  - AUTH_RATE_LIMIT_PER_MINUTE=20
+  - PAYMENT_FAILURE_RATE_PERCENT=5
+  - CACHE_TTL_SECONDS=60
+- name: frontend-runtime-config
+  literals:
+  - 'config.js=window.__APP_CONFIG__ = { apiBaseUrl: ''http://api.stage.local:8082'', environment: ''stage'' };'
+images:
+- name: ghcr.io/jamalgoogle/enterprise-k8s-platform/frontend
+  newTag: 0.1.0
+- name: ghcr.io/jamalgoogle/enterprise-k8s-platform/api-gateway
+  newTag: 0.1.0
+- name: ghcr.io/jamalgoogle/enterprise-k8s-platform/auth-service
+  newTag: 0.1.0
+- name: ghcr.io/jamalgoogle/enterprise-k8s-platform/products-service
+  newTag: 0.1.0
+- name: ghcr.io/jamalgoogle/enterprise-k8s-platform/orders-service
+  newTag: 0.1.0
+- name: ghcr.io/jamalgoogle/enterprise-k8s-platform/payments-service
+  newTag: 0.1.0
+patches:
+- target:
+    kind: Deployment
+    name: frontend
+  patch: "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: frontend\nspec:\n  replicas: 2\n"
+- target:
+    kind: HorizontalPodAutoscaler
+    name: frontend
+  patch: "apiVersion: autoscaling/v2\nkind: HorizontalPodAutoscaler\nmetadata:\n  name: frontend\nspec:\n  minReplicas: 2\n  maxReplicas: 4\n"
+- target:
+    kind: Deployment
+    name: api-gateway
+  patch: "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: api-gateway\nspec:\n  replicas: 2\n"
+- target:
+    kind: HorizontalPodAutoscaler
+    name: api-gateway
+  patch: "apiVersion: autoscaling/v2\nkind: HorizontalPodAutoscaler\nmetadata:\n  name: api-gateway\nspec:\n  minReplicas: 2\n  maxReplicas: 4\n"
+- target:
+    kind: Deployment
+    name: auth-service
+  patch: "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: auth-service\nspec:\n  replicas: 2\n"
+- target:
+    kind: HorizontalPodAutoscaler
+    name: auth-service
+  patch: "apiVersion: autoscaling/v2\nkind: HorizontalPodAutoscaler\nmetadata:\n  name: auth-service\nspec:\n  minReplicas: 2\n  maxReplicas:\
+    \ 4\n"
+- target:
+    kind: Deployment
+    name: products-service
+  patch: "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: products-service\nspec:\n  replicas: 2\n"
+- target:
+    kind: HorizontalPodAutoscaler
+    name: products-service
+  patch: "apiVersion: autoscaling/v2\nkind: HorizontalPodAutoscaler\nmetadata:\n  name: products-service\nspec:\n  minReplicas: 2\n  maxReplicas:\
+    \ 4\n"
+- target:
+    kind: Deployment
+    name: orders-service
+  patch: "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: orders-service\nspec:\n  replicas: 2\n"
+- target:
+    kind: HorizontalPodAutoscaler
+    name: orders-service
+  patch: "apiVersion: autoscaling/v2\nkind: HorizontalPodAutoscaler\nmetadata:\n  name: orders-service\nspec:\n  minReplicas: 2\n  maxReplicas:\
+    \ 4\n"
+- target:
+    kind: Deployment
+    name: payments-service
+  patch: "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: payments-service\nspec:\n  replicas: 2\n"
+- target:
+    kind: HorizontalPodAutoscaler
+    name: payments-service
+  patch: "apiVersion: autoscaling/v2\nkind: HorizontalPodAutoscaler\nmetadata:\n  name: payments-service\nspec:\n  minReplicas: 2\n  maxReplicas:\
+    \ 4\n"
+- target:
+    kind: StatefulSet
+    name: postgresql
+  patch: "apiVersion: apps/v1\nkind: StatefulSet\nmetadata:\n  name: postgresql\nspec:\n  volumeClaimTemplates:\n  - metadata:\n      name: data\n\
+    \      labels:\n        app.kubernetes.io/name: postgresql\n        app.kubernetes.io/part-of: enterprise-k8s-platform\n        app.kubernetes.io/component:\
+    \ database\n    spec:\n      accessModes:\n      - ReadWriteOnce\n      storageClassName: ecommerce-data\n      resources:\n        requests:\n\
+    \          storage: 5Gi\n"
+- target:
+    kind: StatefulSet
+    name: redis
+  patch: "apiVersion: apps/v1\nkind: StatefulSet\nmetadata:\n  name: redis\nspec:\n  volumeClaimTemplates:\n  - metadata:\n      name: data\n\
+    \      labels:\n        app.kubernetes.io/name: redis\n        app.kubernetes.io/part-of: enterprise-k8s-platform\n        app.kubernetes.io/component:\
+    \ cache\n    spec:\n      accessModes:\n      - ReadWriteOnce\n      storageClassName: ecommerce-data\n      resources:\n        requests:\n\
+    \          storage: 1Gi\n"
+- target:
+    kind: StatefulSet
+    name: rabbitmq
+  patch: "apiVersion: apps/v1\nkind: StatefulSet\nmetadata:\n  name: rabbitmq\nspec:\n  volumeClaimTemplates:\n  - metadata:\n      name: data\n\
+    \      labels:\n        app.kubernetes.io/name: rabbitmq\n        app.kubernetes.io/part-of: enterprise-k8s-platform\n        app.kubernetes.io/component:\
+    \ broker\n    spec:\n      accessModes:\n      - ReadWriteOnce\n      storageClassName: ecommerce-data\n      resources:\n        requests:\n\
+    \          storage: 2Gi\n"

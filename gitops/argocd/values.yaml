@@ -1,0 +1,34 @@
+# Argo CD Helm values (chart 7.7.5). One Argo CD per cluster (each cluster is independent).
+# Alternative: a single "hub" Argo CD managing all three clusters - see docs/architecture/design-decisions.md.
+global:
+  domain: argocd.local
+configs:
+  params:
+    server.insecure: true          # TLS terminates at the ingress / port-forward in the local simulation
+  cm:
+    timeout.reconciliation: 180s   # poll Git every 3 minutes (add a webhook for instant sync)
+    application.resourceTrackingMethod: annotation
+dex:
+  enabled: false                   # no SSO in the local simulation; use OIDC/SSO on a real cluster
+notifications:
+  enabled: false
+controller:
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: 500m, memory: 512Mi}
+server:
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 300m, memory: 256Mi}
+repoServer:
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: 500m, memory: 384Mi}
+applicationSet:
+  resources:
+    requests: {cpu: 25m, memory: 64Mi}
+    limits: {cpu: 200m, memory: 128Mi}
+redis:
+  resources:
+    requests: {cpu: 25m, memory: 32Mi}
+    limits: {cpu: 200m, memory: 128Mi}

@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: products-service
+  labels:
+    app.kubernetes.io/name: products-service
+    app.kubernetes.io/part-of: enterprise-k8s-platform
+    app.kubernetes.io/component: backend
+    monitoring.enterprise-k8s-platform/scrape: 'true'
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: products-service
+  ports:
+  - name: http
+    port: 3002
+    targetPort: http

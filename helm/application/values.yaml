@@ -1,0 +1,144 @@
+# Default values (shared by every environment). Environment differences live in values-dev|stage|prod.yaml.
+# One release renders ALL application services from the `services` map below.
+
+global:
+  environment: dev
+  imageRegistry: ghcr.io/jamalgoogle/enterprise-k8s-platform
+  imageTag: "0.1.0"            # immutable tag: CI sets this to the commit SHA
+  imagePullPolicy: IfNotPresent
+  imagePullSecrets: []         # e.g. [{name: ghcr-pull}] when the registry is private
+
+# Non-sensitive configuration -> ConfigMap "app-config" (envFrom for every backend service)
+config:
+  NODE_ENV: production
+  LOG_LEVEL: info
+  POSTGRES_HOST: postgresql
+  POSTGRES_PORT: "5432"
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_PORT: "5672"
+  RABBITMQ_EXCHANGE: orders.events
+  AUTH_SERVICE_URL: http://auth-service:3001
+  PRODUCTS_SERVICE_URL: http://products-service:3002
+  ORDERS_SERVICE_URL: http://orders-service:3003
+  PAYMENTS_SERVICE_URL: http://payments-service:3004
+  JWT_ISSUER: enterprise-k8s-platform
+  JWT_TTL: 1h
+  ADMIN_EMAIL: admin@example.com
+  CORS_ORIGINS: ""
+  SEED_SAMPLE_DATA: "false"
+  RATE_LIMIT_PER_MINUTE: "300"
+  AUTH_RATE_LIMIT_PER_MINUTE: "20"
+  PAYMENT_FAILURE_RATE_PERCENT: "0"
+  CACHE_TTL_SECONDS: "60"
+
+# Runtime config for the SPA (replaces /config.js, so one image serves every environment)
+frontendRuntime:
+  apiBaseUrl: http://api.dev.local:8081
+
+ingress:
+  enabled: true
+  className: nginx
+  clusterIssuer: local-ca-issuer
+  sslRedirect: "false"          # "true" on a real cluster that serves 80/443
+  hosts:
+    frontend: shop.dev.local
+    api: api.dev.local
+
+autoscaling:
+  enabled: true
+  targetCPUUtilizationPercentage: 70
+  maxReplicas: 3
+
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+
+scheduling:
+  priorityClassName: business-critical
+  nodeSelector:
+    kubernetes.io/os: linux
+    workload-type: general
+  spreadAcrossZones: true
+  notReadyTolerationSeconds: 60
+
+services:
+  frontend:
+    component: frontend
+    port: 8080
+    runAsUser: 101
+    replicas: 1
+    runtimeConfig: true        # mount the per-environment config.js
+    readinessPath: /healthz
+    resources:
+      requests: {cpu: 25m, memory: 32Mi}
+      limits: {cpu: 100m, memory: 64Mi}
+  api-gateway:
+    component: gateway
+    port: 3000
+    runAsUser: 10001
+    replicas: 1
+    scrape: true
+    secretEnv:
+      - {name: JWT_SECRET, secret: app-secrets, key: JWT_SECRET}
+      - {name: INTERNAL_SERVICE_TOKEN, secret: app-secrets, key: INTERNAL_SERVICE_TOKEN}
+    resources:
+      requests: {cpu: 100m, memory: 128Mi}
+      limits: {cpu: 300m, memory: 256Mi}
+  auth-service:
+    component: backend
+    port: 3001
+    runAsUser: 10001
+    replicas: 1
+    scrape: true
+    dbName: auth_db
+    secretEnv:
+      - {name: JWT_SECRET, secret: app-secrets, key: JWT_SECRET}
+      - {name: INTERNAL_SERVICE_TOKEN, secret: app-secrets, key: INTERNAL_SERVICE_TOKEN}
+      - {name: ADMIN_PASSWORD, secret: app-secrets, key: ADMIN_PASSWORD}
+    resources:
+      requests: {cpu: 100m, memory: 128Mi}
+      limits: {cpu: 300m, memory: 256Mi}
+  products-service:
+    component: backend
+    port: 3002
+    runAsUser: 10001
+    replicas: 1
+    scrape: true
+    dbName: products_db
+    secretEnv:
+      - {name: INTERNAL_SERVICE_TOKEN, secret: app-secrets, key: INTERNAL_SERVICE_TOKEN}
+      - {name: REDIS_PASSWORD, secret: redis-credentials, key: REDIS_PASSWORD}
+    resources:
+      requests: {cpu: 100m, memory: 128Mi}
+      limits: {cpu: 300m, memory: 256Mi}
+  orders-service:
+    component: backend
+    port: 3003
+    runAsUser: 10001
+    replicas: 1
+    scrape: true
+    dbName: orders_db
+    secretEnv:
+      - {name: INTERNAL_SERVICE_TOKEN, secret: app-secrets, key: INTERNAL_SERVICE_TOKEN}
+      - {name: RABBITMQ_DEFAULT_USER, secret: rabbitmq-credentials, key: RABBITMQ_DEFAULT_USER}
+      - {name: RABBITMQ_DEFAULT_PASS, secret: rabbitmq-credentials, key: RABBITMQ_DEFAULT_PASS}
+    resources:
+      requests: {cpu: 100m, memory: 128Mi}
+      limits: {cpu: 300m, memory: 256Mi}
+  payments-service:
+    component: backend
+    port: 3004
+    runAsUser: 10001
+    replicas: 1
+    scrape: true
+    dbName: payments_db
+    secretEnv:
+      - {name: INTERNAL_SERVICE_TOKEN, secret: app-secrets, key: INTERNAL_SERVICE_TOKEN}
+    resources:
+      requests: {cpu: 50m, memory: 64Mi}
+      limits: {cpu: 200m, memory: 192Mi}
+
+# Secrets holding the Postgres credentials (created outside Helm - never templated from values)
+postgresSecretName: postgres-credentials

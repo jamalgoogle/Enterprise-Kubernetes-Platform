@@ -1,0 +1,43 @@
+# kube-prometheus-stack (chart 66.2.1): Prometheus Operator, Prometheus, Alertmanager, Grafana,
+# kube-state-metrics, node-exporter. Alertmanager routing lives in monitoring/alertmanager/values.yaml.
+defaultRules:
+  create: true
+  rules:
+    etcd: false
+    kubeControllerManager: false
+    kubeSchedulerAlerting: false
+    kubeProxy: false
+# Kind control-plane components bind metrics to localhost, so these targets would always be "down".
+kubeEtcd: {enabled: false}
+kubeControllerManager: {enabled: false}
+kubeScheduler: {enabled: false}
+kubeProxy: {enabled: false}
+
+prometheus:
+  prometheusSpec:
+    # Pick up OUR ServiceMonitors/PrometheusRules (they do not carry the Helm release label).
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    scrapeInterval: 30s
+    evaluationInterval: 30s
+
+grafana:
+  admin:
+    existingSecret: grafana-admin          # created by scripts/monitoring-deploy.sh (random password, never in Git)
+    userKey: admin-user
+    passwordKey: admin-password
+  defaultDashboardsTimezone: browser
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      labelValue: "1"
+      searchNamespace: ALL
+  additionalDataSources:
+    - name: Loki
+      uid: loki
+      type: loki
+      access: proxy
+      url: http://loki.monitoring.svc.cluster.local:3100
+      isDefault: false

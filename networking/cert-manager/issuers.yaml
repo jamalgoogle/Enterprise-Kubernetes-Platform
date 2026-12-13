@@ -1,0 +1,35 @@
+# LOCAL certificate authority (development/simulation only).
+# selfsigned-bootstrap --signs--> local-ca (a CA certificate) --is used by--> local-ca-issuer --signs--> ingress certs.
+# Browsers will warn until you trust the CA (docs/deployment/local-deployment.md explains how).
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: selfsigned-bootstrap
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: local-ca
+  namespace: platform
+spec:
+  isCA: true
+  commonName: enterprise-k8s-platform-local-ca
+  secretName: local-ca-secret
+  duration: 87600h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: selfsigned-bootstrap
+    kind: ClusterIssuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: local-ca-issuer
+spec:
+  ca:
+    secretName: local-ca-secret

@@ -1,0 +1,151 @@
+# Alert rules (thresholds are starting points - tune them with real traffic). Severity routing: monitoring/alertmanager/values.yaml
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: ecommerce-alerts
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: enterprise-k8s-platform
+spec:
+  groups:
+  - name: ecommerce.workloads
+    rules:
+    - alert: PodCrashLooping
+      expr: max_over_time(kube_pod_container_status_waiting_reason{namespace="ecommerce",reason="CrashLoopBackOff"}[5m]) >= 1
+      for: 5m
+      labels:
+        severity: critical
+      annotations:
+        summary: Pod {{ $labels.pod }} is crash-looping
+        description: Container {{ $labels.container }} in {{ $labels.pod }} is in CrashLoopBackOff. See docs/troubleshooting/01-crashloopbackoff.md
+    - alert: HighCPUUsage
+      expr: sum by (namespace, pod, container) (rate(container_cpu_usage_seconds_total{namespace="ecommerce",container!="",container!="POD"}[5m])) / sum by (namespace, pod, container) (kube_pod_container_resource_limits{namespace="ecommerce",resource="cpu"})
+        > 0.85
+      for: 10m
+      labels:
+        severity: warning
+      annotations:
+        summary: High CPU on {{ $labels.pod }}
+        description: '{{ $labels.container }} is using more than 85% of its CPU limit for 10 minutes. See docs/troubleshooting/11-high-cpu-memory.md'
+    - alert: HighMemoryUsage
+      expr: sum by (namespace, pod, container) (container_memory_working_set_bytes{namespace="ecommerce",container!="",container!="POD"}) / sum by (namespace, pod, container) (kube_pod_container_resource_limits{namespace="ecommerce",resource="memory"})
+        > 0.9
+      for: 10m
+      labels:
+        severity: warning
+      annotations:
+        summary: High memory on {{ $labels.pod }}
+        description: '{{ $labels.container }} is above 90% of its memory limit (OOMKill risk). See docs/troubleshooting/11-high-cpu-memory.md'
+    - alert: DeploymentUnavailable
+      expr: kube_deployment_status_replicas_available{namespace="ecommerce"} == 0
+      for: 2m
+      labels:
+        severity: critical
+      annotations:
+        summary: Deployment {{ $labels.deployment }} has no available replicas
+        description: All replicas of {{ $labels.deployment }} are unavailable - customer impact. See docs/troubleshooting/08-failed-deployments.md
+    - alert: DeploymentDegraded
+      expr: kube_deployment_status_replicas_available{namespace="ecommerce"} < kube_deployment_spec_replicas{namespace="ecommerce"}
+      for: 10m
+      labels:
+        severity: warning
+      annotations:
+        summary: Deployment {{ $labels.deployment }} is degraded
+        description: Fewer replicas are available than desired for 10 minutes.
+    - alert: StatefulSetNotReady
+      expr: kube_statefulset_status_replicas_ready{namespace="ecommerce"} < kube_statefulset_replicas{namespace="ecommerce"}
+      for: 5m
+      labels:
+        severity: critical
+      annotations:
+        summary: StatefulSet {{ $labels.statefulset }} is not ready
+        description: A data store is down. See docs/troubleshooting/13-database-connectivity.md
+  - name: ecommerce.traffic
+    rules:
+    - alert: HighErrorRate
+      expr: sum by (service) (rate(http_request_duration_seconds_count{namespace="ecommerce",status_code=~"5.."}[5m])) / sum by (service) (rate(http_request_duration_seconds_count{namespace="ecommerce"}[5m]))
+        > 0.05 and sum by (service) (rate(http_request_duration_seconds_count{namespace="ecommerce"}[5m])) > 0.05
+      for: 5m
+      labels:
+        severity: critical
+      annotations:
+        summary: '{{ $labels.service }} error rate above 5%'
+        description: More than 5% of requests to {{ $labels.service }} return 5xx.
+    - alert: HighLatencyP95
+      expr: histogram_quantile(0.95, sum by (le, service) (rate(http_request_duration_seconds_bucket{namespace="ecommerce"}[5m]))) > 1
+      for: 10m
+      labels:
+        severity: warning
+      annotations:
+        summary: '{{ $labels.service }} p95 latency above 1s'
+        description: 95th percentile latency has exceeded 1 second for 10 minutes.
+  - name: ecommerce.platform
+    rules:
+    - alert: NodeNotReady
+      expr: kube_node_status_condition{condition="Ready",status="true"} == 0
+      for: 2m
+      labels:
+        severity: critical
+      annotations:
+        summary: Node {{ $labels.node }} is not Ready
+        description: Pods on this node will be rescheduled after the toleration window (60s).
+    - alert: PersistentVolumeAlmostFull
+      expr: kubelet_volume_stats_available_bytes{namespace="ecommerce"} / kubelet_volume_stats_capacity_bytes{namespace="ecommerce"} < 0.15
+      for: 10m
+      labels:
+        severity: warning
+      annotations:
+        summary: PVC {{ $labels.persistentvolumeclaim }} is over 85% full
+        description: Expand the volume or clean data before the database stops accepting writes.
+    - alert: PersistentVolumeClaimPending
+      expr: kube_persistentvolumeclaim_status_phase{namespace="ecommerce",phase="Pending"} == 1
+      for: 10m
+      labels:
+        severity: warning
+      annotations:
+        summary: PVC {{ $labels.persistentvolumeclaim }} is Pending
+        description: Check the StorageClass / provisioner. See docs/troubleshooting/09-persistent-volume-issues.md
+  - name: ecommerce.data
+    rules:
+    - alert: PostgresDown
+      expr: pg_up{namespace="ecommerce"} == 0
+      for: 2m
+      labels:
+        severity: critical
+      annotations:
+        summary: PostgreSQL is unreachable
+        description: postgres-exporter cannot connect to the database.
+    - alert: RedisDown
+      expr: redis_up{namespace="ecommerce"} == 0
+      for: 2m
+      labels:
+        severity: warning
+      annotations:
+        summary: Redis is unreachable
+        description: The cache is down; products-service falls back to PostgreSQL (higher latency).
+    - alert: RabbitMQQueueBacklog
+      expr: rabbitmq_queue_messages_ready{namespace="ecommerce"} > 100
+      for: 10m
+      labels:
+        severity: warning
+      annotations:
+        summary: RabbitMQ backlog above 100 messages
+        description: Consumers are not keeping up (or none are attached).
+  - name: ecommerce.scaling
+    rules:
+    - alert: HPAMaxedOut
+      expr: kube_horizontalpodautoscaler_status_current_replicas{namespace="ecommerce"} == kube_horizontalpodautoscaler_spec_max_replicas{namespace="ecommerce"}
+      for: 15m
+      labels:
+        severity: warning
+      annotations:
+        summary: HPA {{ $labels.horizontalpodautoscaler }} is at maxReplicas
+        description: Autoscaling headroom exhausted - raise maxReplicas or investigate load.
+    - alert: ApplicationTargetDown
+      expr: up{namespace="ecommerce"} == 0
+      for: 5m
+      labels:
+        severity: warning
+      annotations:
+        summary: Prometheus cannot scrape {{ $labels.service }}
+        description: Check the Pod, the NetworkPolicy for the monitoring namespace, and the /metrics endpoint.

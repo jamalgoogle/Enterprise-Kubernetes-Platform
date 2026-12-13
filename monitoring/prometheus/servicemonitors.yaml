@@ -1,0 +1,40 @@
+# Tells Prometheus what to scrape. Application and data-store Services opt in with the label
+# monitoring.enterprise-k8s-platform/scrape=true (see kubernetes/base/* and databases/*).
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: ecommerce-services
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: enterprise-k8s-platform
+spec:
+  namespaceSelector:
+    matchNames: [ecommerce]
+  selector:
+    matchLabels:
+      monitoring.enterprise-k8s-platform/scrape: "true"
+  endpoints:
+    - port: http            # Node.js services: /metrics on the application port
+      path: /metrics
+      interval: 30s
+    - port: metrics         # postgres-exporter (9187), redis-exporter (9121), RabbitMQ prometheus plugin (15692)
+      path: /metrics
+      interval: 30s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: ingress-nginx
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: enterprise-k8s-platform
+spec:
+  namespaceSelector:
+    matchNames: [ingress-nginx]
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ingress-nginx
+      app.kubernetes.io/component: controller
+  endpoints:
+    - port: metrics
+      interval: 30s

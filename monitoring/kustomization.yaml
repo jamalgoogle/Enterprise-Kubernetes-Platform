@@ -1,0 +1,34 @@
+# Applied by scripts/monitoring-deploy.sh after the Helm releases. Dashboards are ConfigMaps picked up by Grafana's sidecar.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: monitoring
+resources:
+- prometheus/servicemonitors.yaml
+- prometheus/alert-rules.yaml
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    grafana_dashboard: '1'
+    app.kubernetes.io/part-of: enterprise-k8s-platform
+configMapGenerator:
+- name: dashboard-cluster-overview
+  files:
+  - grafana/dashboards/cluster-overview.json
+- name: dashboard-node-health
+  files:
+  - grafana/dashboards/node-health.json
+- name: dashboard-namespace-resource-usage
+  files:
+  - grafana/dashboards/namespace-resource-usage.json
+- name: dashboard-workload-health
+  files:
+  - grafana/dashboards/workload-health.json
+- name: dashboard-application-performance
+  files:
+  - grafana/dashboards/application-performance.json
+- name: dashboard-api-gateway
+  files:
+  - grafana/dashboards/api-gateway.json
+- name: dashboard-database-performance
+  files:
+  - grafana/dashboards/database-performance.json

@@ -1,0 +1,35 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgresql
+  labels:
+    app.kubernetes.io/name: postgresql
+    app.kubernetes.io/part-of: enterprise-k8s-platform
+    app.kubernetes.io/component: database
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: postgresql
+  ports:
+  - name: postgres
+    port: 5432
+    targetPort: postgres
+---
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgresql-metrics
+  labels:
+    app.kubernetes.io/name: postgresql
+    app.kubernetes.io/part-of: enterprise-k8s-platform
+    app.kubernetes.io/component: database
+    monitoring.enterprise-k8s-platform/scrape: 'true'
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: postgresql
+  ports:
+  - name: metrics
+    port: 9187
+    targetPort: metrics

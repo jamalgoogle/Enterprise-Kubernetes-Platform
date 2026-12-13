@@ -1,0 +1,23 @@
+name: Deploy to Production
+
+# Manual + APPROVED. The "production" GitHub Environment MUST have required reviewers configured
+# (Settings -> Environments -> production -> Required reviewers). The job pauses until someone approves.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Image tag to deploy (empty = the tag currently in STAGE)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  promote-prod:
+    uses: ./.github/workflows/_promote.yml
+    with:
+      environment: prod
+      github_environment: production
+      tag: ${{ inputs.tag }}
+      source_env: stage

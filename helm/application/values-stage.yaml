@@ -1,0 +1,21 @@
+global:
+  environment: stage
+config:
+  LOG_LEVEL: info
+  CORS_ORIGINS: "http://shop.stage.local:8082,https://shop.stage.local:8442"
+  SEED_SAMPLE_DATA: "true"
+  RATE_LIMIT_PER_MINUTE: "600"
+  PAYMENT_FAILURE_RATE_PERCENT: "5"
+frontendRuntime:
+  apiBaseUrl: http://api.stage.local:8082
+ingress:
+  hosts: {frontend: shop.stage.local, api: api.stage.local}
+autoscaling:
+  maxReplicas: 4
+services:
+  frontend: {replicas: 2}
+  api-gateway: {replicas: 2}
+  auth-service: {replicas: 2}
+  products-service: {replicas: 2}
+  orders-service: {replicas: 2}
+  payments-service: {replicas: 2}

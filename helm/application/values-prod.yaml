@@ -1,0 +1,22 @@
+global:
+  environment: prod
+config:
+  LOG_LEVEL: info
+  CORS_ORIGINS: "http://shop.example.com:8083,https://shop.example.com:8443"
+  SEED_SAMPLE_DATA: "false"
+  RATE_LIMIT_PER_MINUTE: "300"
+  PAYMENT_FAILURE_RATE_PERCENT: "0"
+frontendRuntime:
+  apiBaseUrl: http://api.example.com:8083
+ingress:
+  hosts: {frontend: shop.example.com, api: api.example.com}
+  # On a real cluster with DNS on 80/443: sslRedirect: "true" and clusterIssuer: letsencrypt-prod
+autoscaling:
+  maxReplicas: 6
+services:
+  frontend: {replicas: 2}
+  api-gateway: {replicas: 3}
+  auth-service: {replicas: 2}
+  products-service: {replicas: 3}
+  orders-service: {replicas: 3}
+  payments-service: {replicas: 2}

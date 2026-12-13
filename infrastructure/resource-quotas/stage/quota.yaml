@@ -1,0 +1,33 @@
+# STAGE quotas. Ceiling = HPA maxReplicas of every workload + rolling-update surge + data stores.
+# See docs/operations/capacity-and-scheduling.md for the arithmetic.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: ecommerce-quota
+  namespace: ecommerce
+spec:
+  hard:
+    requests.cpu: "4"
+    limits.cpu: "10"
+    requests.memory: 6Gi
+    limits.memory: 12Gi
+    pods: "60"
+    services: "20"
+    persistentvolumeclaims: "8"
+    requests.storage: 40Gi
+    secrets: "40"
+    configmaps: "40"
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: monitoring-quota
+  namespace: monitoring
+spec:
+  hard:
+    requests.cpu: "3"
+    limits.cpu: "6"
+    requests.memory: 6Gi
+    limits.memory: 12Gi
+    pods: "40"
+    persistentvolumeclaims: "10"

@@ -1,0 +1,8 @@
+# DEV-specific ingress-nginx values.
+controller:
+  replicaCount: 1
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: 500m, memory: 384Mi}
+  nodeSelector:
+    workload-type: general

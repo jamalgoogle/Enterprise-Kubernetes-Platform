@@ -1,0 +1,16 @@
+# Foundation layer for stage: applied by `make infra-apply ENV=stage` (platform team), not by Argo CD.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../namespaces
+  - ../../resource-quotas/stage
+  - ../../limit-ranges/stage
+  - ../../storage
+  - ../../rbac
+  - ../../network-policies
+  - ../../scheduling
+labels:
+  - pairs:
+      environment: stage
+      managed-by: kustomize
+    includeSelectors: false

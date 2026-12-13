@@ -1,0 +1,9 @@
+# metrics-server (chart 3.12.2): feeds `kubectl top` and the Horizontal Pod Autoscalers.
+# Kind kubelets use self-signed serving certificates, hence --kubelet-insecure-tls (LOCAL ONLY; EKS does not need it).
+args:
+  - --kubelet-insecure-tls
+  - --kubelet-preferred-address-types=InternalIP
+replicas: 1
+resources:
+  requests: {cpu: 50m, memory: 64Mi}
+  limits: {cpu: 200m, memory: 128Mi}

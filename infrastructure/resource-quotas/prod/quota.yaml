@@ -1,0 +1,33 @@
+# PROD quotas. Ceiling = HPA maxReplicas of every workload + rolling-update surge + data stores.
+# See docs/operations/capacity-and-scheduling.md for the arithmetic.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: ecommerce-quota
+  namespace: ecommerce
+spec:
+  hard:
+    requests.cpu: "6"
+    limits.cpu: "16"
+    requests.memory: 8Gi
+    limits.memory: 16Gi
+    pods: "80"
+    services: "30"
+    persistentvolumeclaims: "10"
+    requests.storage: 60Gi
+    secrets: "40"
+    configmaps: "40"
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: monitoring-quota
+  namespace: monitoring
+spec:
+  hard:
+    requests.cpu: "4"
+    limits.cpu: "8"
+    requests.memory: 8Gi
+    limits.memory: 16Gi
+    pods: "40"
+    persistentvolumeclaims: "10"

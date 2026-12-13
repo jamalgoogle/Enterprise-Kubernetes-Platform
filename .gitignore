@@ -1,0 +1,38 @@
+# Secrets and credentials (only *.example templates are committed)
+*.env
+.env*
+!*.env.example
+security/secrets/*
+!security/secrets/*.example
+!security/secrets/.gitkeep
+*.pem
+*.key
+*.crt
+kubeconfig*
+*.kubeconfig
+
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+tfplan
+crash.log
+
+# Node
+node_modules/
+dist/
+build/
+coverage/
+npm-debug.log*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Local tooling
+*.log
+tmp/

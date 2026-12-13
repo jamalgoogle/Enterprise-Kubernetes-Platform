@@ -1,0 +1,60 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: shop-frontend
+  labels:
+    app.kubernetes.io/name: shop-frontend
+    app.kubernetes.io/part-of: enterprise-k8s-platform
+    app.kubernetes.io/component: ingress
+  annotations:
+    cert-manager.io/cluster-issuer: local-ca-issuer
+    nginx.ingress.kubernetes.io/ssl-redirect: 'false'
+    nginx.ingress.kubernetes.io/proxy-body-size: 1m
+spec:
+  ingressClassName: nginx
+  tls:
+  - hosts:
+    - shop.stage.local
+    secretName: shop-frontend-tls
+  rules:
+  - host: shop.stage.local
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: frontend
+            port:
+              number: 8080
+---
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: shop-api
+  labels:
+    app.kubernetes.io/name: shop-api
+    app.kubernetes.io/part-of: enterprise-k8s-platform
+    app.kubernetes.io/component: ingress
+  annotations:
+    cert-manager.io/cluster-issuer: local-ca-issuer
+    nginx.ingress.kubernetes.io/ssl-redirect: 'false'
+    nginx.ingress.kubernetes.io/proxy-body-size: 1m
+spec:
+  ingressClassName: nginx
+  tls:
+  - hosts:
+    - api.stage.local
+    secretName: shop-api-tls
+  rules:
+  - host: api.stage.local
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: api-gateway
+            port:
+              number: 3000

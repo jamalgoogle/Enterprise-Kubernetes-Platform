@@ -1,0 +1,32 @@
+# Argo CD Application for STAGE. Apply it ONLY in stage-cluster (scripts/argocd-install.sh does this).
+# Desired state = kubernetes/overlays/stage in Git. CI changes image tags in that overlay; Argo CD deploys them.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ecommerce-stage
+  namespace: argocd
+  labels:
+    environment: stage
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: ecommerce
+  source:
+    repoURL: https://github.com/jamalgoogle/enterprise-k8s-platform.git
+    targetRevision: main
+    path: kubernetes/overlays/stage
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ecommerce
+  syncPolicy:                  # STAGE: NO automated sync - a human (or a gated CI job) triggers the sync
+    syncOptions:
+      - ServerSideApply=true
+      - PruneLast=true
+    retry:
+      limit: 3
+      backoff: {duration: 10s, factor: 2, maxDuration: 3m}
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      jsonPointers:
+        - /spec/replicas           # owned by the HorizontalPodAutoscaler

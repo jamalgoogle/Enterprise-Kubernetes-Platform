@@ -1,0 +1,148 @@
+{{- range $name, $svc := .Values.services }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "ecommerce.labels" (dict "root" $ "name" $name "component" $svc.component) | nindent 4 }}
+spec:
+  replicas: {{ $svc.replicas }}
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      {{- include "ecommerce.selector" $name | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ecommerce.labels" (dict "root" $ "name" $name "component" $svc.component) | nindent 8 }}
+      annotations:
+        # Roll the pods whenever configuration changes.
+        checksum/config: {{ toYaml $.Values.config | sha256sum }}
+        {{- if $svc.runtimeConfig }}
+        checksum/runtime-config: {{ toYaml $.Values.frontendRuntime | sha256sum }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
+      priorityClassName: {{ $.Values.scheduling.priorityClassName }}
+      terminationGracePeriodSeconds: 30
+      {{- with $.Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ $svc.runAsUser }}
+        runAsGroup: {{ $svc.runAsUser }}
+        fsGroup: {{ $svc.runAsUser }}
+        seccompProfile:
+          type: RuntimeDefault
+      nodeSelector:
+        {{- toYaml $.Values.scheduling.nodeSelector | nindent 8 }}
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    {{- include "ecommerce.selector" $name | nindent 20 }}
+      {{- if $.Values.scheduling.spreadAcrossZones }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "ecommerce.selector" $name | nindent 14 }}
+      {{- end }}
+      tolerations:
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: {{ $.Values.scheduling.notReadyTolerationSeconds }}
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: {{ $.Values.scheduling.notReadyTolerationSeconds }}
+      containers:
+        - name: {{ $name }}
+          image: {{ include "ecommerce.image" (dict "root" $ "name" $name) | quote }}
+          imagePullPolicy: {{ $.Values.global.imagePullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ $svc.port }}
+          {{- if not $svc.runtimeConfig }}
+          envFrom:
+            - configMapRef:
+                name: app-config
+          {{- end }}
+          env:
+            - name: PORT
+              value: {{ $svc.port | quote }}
+            {{- if $svc.dbName }}
+            - name: DB_NAME
+              value: {{ $svc.dbName }}
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef: {name: {{ $.Values.postgresSecretName }}, key: POSTGRES_USER}
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: {{ $.Values.postgresSecretName }}, key: POSTGRES_PASSWORD}
+            {{- end }}
+            {{- range $svc.secretEnv }}
+            - name: {{ .name }}
+              valueFrom:
+                secretKeyRef: {name: {{ .secret }}, key: {{ .key }}}
+            {{- end }}
+          resources:
+            {{- toYaml $svc.resources | nindent 12 }}
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: {path: {{ $svc.readinessPath | default "/readyz" }}, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "5"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            {{- if $svc.runtimeConfig }}
+            - name: runtime-config
+              mountPath: /usr/share/nginx/html/config.js
+              subPath: config.js
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        {{- if $svc.runtimeConfig }}
+        - name: runtime-config
+          configMap:
+            name: frontend-runtime-config
+        {{- end }}
+{{- end }}

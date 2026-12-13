@@ -1,0 +1,46 @@
+# Alertmanager routing, passed to kube-prometheus-stack by scripts/monitoring-deploy.sh.
+# HOW ALERTS REACH PEOPLE: Prometheus evaluates rules -> fires alerts -> Alertmanager groups/deduplicates ->
+# routes by severity to Slack channels (extend with PagerDuty/Opsgenie receivers for on-call paging).
+# The Slack URL is read from a mounted Secret (alertmanager-slack), never from Git.
+alertmanager:
+  alertmanagerSpec:
+    secrets:
+      - alertmanager-slack
+  config:
+    global:
+      resolve_timeout: 5m
+    route:
+      receiver: default
+      group_by: [alertname, namespace, service]
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 4h
+      routes:
+        - receiver: "null"
+          matchers: ['alertname = "Watchdog"']
+        - receiver: ops-critical
+          matchers: ['severity = "critical"']
+          repeat_interval: 1h
+        - receiver: ops-warning
+          matchers: ['severity = "warning"']
+    inhibit_rules:
+      - source_matchers: ['severity = "critical"']
+        target_matchers: ['severity = "warning"']
+        equal: [alertname, namespace, service]
+    receivers:
+      - name: "null"
+      - name: default
+      - name: ops-critical
+        slack_configs:
+          - api_url_file: /etc/alertmanager/secrets/alertmanager-slack/url
+            channel: "#ops-critical"
+            send_resolved: true
+            title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}'
+            text: '{{ range .Alerts }}{{ .Annotations.summary }}{{ "\n" }}{{ .Annotations.description }}{{ "\n" }}{{ end }}'
+      - name: ops-warning
+        slack_configs:
+          - api_url_file: /etc/alertmanager/secrets/alertmanager-slack/url
+            channel: "#ops-alerts"
+            send_resolved: true
+            title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}'
+            text: '{{ range .Alerts }}{{ .Annotations.summary }}{{ "\n" }}{{ .Annotations.description }}{{ "\n" }}{{ end }}'

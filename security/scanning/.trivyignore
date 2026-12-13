@@ -1,0 +1,3 @@
+# Accepted findings. Every entry needs: CVE/AVD id, reason, owner and an expiry date.
+# Example (commented out):
+# AVD-KSV-0014 exp:2027-03-31  # postgres data volume needs a writable root fs - owner: platform-team

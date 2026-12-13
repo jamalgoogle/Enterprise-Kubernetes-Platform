@@ -1,0 +1,16 @@
+# Foundation layer for prod: applied by `make infra-apply ENV=prod` (platform team), not by Argo CD.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../namespaces
+  - ../../resource-quotas/prod
+  - ../../limit-ranges/prod
+  - ../../storage
+  - ../../rbac
+  - ../../network-policies
+  - ../../scheduling
+labels:
+  - pairs:
+      environment: prod
+      managed-by: kustomize
+    includeSelectors: false

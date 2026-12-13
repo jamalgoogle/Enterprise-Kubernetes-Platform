@@ -1,0 +1,10 @@
+# Environment-neutral application base. Environments differ only in kubernetes/overlays/<env>.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- frontend
+- api-gateway
+- auth-service
+- products-service
+- orders-service
+- payments-service

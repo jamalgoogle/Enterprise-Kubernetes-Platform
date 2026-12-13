@@ -1,0 +1,209 @@
+name: CI
+
+# Build -> test -> scan -> publish. CI never deploys: it only produces verified, immutable images.
+# Deployment is GitOps (deploy-*.yml change image tags in Git; Argo CD applies them).
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 3 * * 1"          # weekly re-scan so newly disclosed CVEs are caught
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  meta:
+    name: Compute image tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.t.outputs.tag }}
+      prefix: ${{ steps.t.outputs.prefix }}
+    steps:
+      - id: t
+        run: |
+          echo "tag=${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+          echo "prefix=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+  secrets-scan:
+    name: Secret detection (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: security/scanning/gitleaks.toml
+
+  validate-config:
+    name: Validate manifests, Helm chart and scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with: {version: v3.16.3}
+      - name: Install kubeconform and shellcheck
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar xz kubeconform
+          sudo mv kubeconform /usr/local/bin/
+          sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+      - name: Shellcheck
+        run: shellcheck -x -P SCRIPTDIR scripts/*.sh scripts/lib/common.sh
+      - name: Kustomize + kubeconform
+        run: scripts/manifests-validate.sh
+      - name: Helm lint and render
+        run: scripts/helm-lint.sh
+
+  test:
+    name: Lint and unit tests (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [frontend, api-gateway, auth-service, products-service, orders-service, payments-service]
+    defaults:
+      run:
+        working-directory: apps/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/${{ matrix.service }}/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - name: Dependency vulnerability scan (production deps)
+        run: npm audit --omit=dev --audit-level=high
+
+  integration:
+    name: Integration tests (real PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-password
+          POSTGRES_DB: ci_db
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      INTEGRATION_DB_HOST: localhost
+      INTEGRATION_DB_NAME: ci_db
+      INTEGRATION_DB_USER: ci
+      INTEGRATION_DB_PASSWORD: ci-password
+    strategy:
+      matrix:
+        service: [auth-service, products-service]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/${{ matrix.service }}/package-lock.json
+      - run: npm ci
+        working-directory: apps/${{ matrix.service }}
+      - run: npm run test:integration
+        working-directory: apps/${{ matrix.service }}
+
+  filesystem-scan:
+    name: Trivy filesystem + IaC scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          trivy-config: security/scanning/trivy.yaml
+
+  sonarqube:
+    name: SonarQube analysis
+    runs-on: ubuntu-latest
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+    steps:
+      - name: Skip when SonarQube is not configured
+        if: env.SONAR_TOKEN == ''
+        run: echo "SONAR_TOKEN not set - skipping (configure SONAR_TOKEN and SONAR_HOST_URL to enable)"
+      - uses: actions/checkout@v4
+        if: env.SONAR_TOKEN != ''
+        with: {fetch-depth: 0}
+      - uses: SonarSource/sonarqube-scan-action@v4
+        if: env.SONAR_TOKEN != ''
+        env:
+          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+
+  build-scan-publish:
+    name: Build, scan, publish (${{ matrix.service }})
+    needs: [meta, secrets-scan, validate-config, test, integration, filesystem-scan]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [frontend, api-gateway, auth-service, products-service, orders-service, payments-service]
+    env:
+      IMAGE: ${{ needs.meta.outputs.prefix }}/${{ matrix.service }}
+      TAG: ${{ needs.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build image (local, for validation and scanning)
+        uses: docker/build-push-action@v6
+        with:
+          context: apps/${{ matrix.service }}
+          load: true
+          push: false
+          tags: ${{ env.IMAGE }}:${{ env.TAG }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+      - name: Validate image (non-root user, entrypoint present)
+        run: |
+          user="$(docker inspect --format '{{.Config.User}}' "$IMAGE:$TAG")"
+          echo "Image user: '$user'"
+          if [ -z "$user" ] || [ "$user" = "root" ] || [ "$user" = "0" ]; then
+            echo "::error::image must run as a non-root user"; exit 1
+          fi
+
+      - name: Trivy image scan (fail on fixable HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ env.IMAGE }}:${{ env.TAG }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          trivyignores: security/scanning/.trivyignore
+
+      - name: Log in to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish (commit-SHA tag; never "latest")
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/build-push-action@v6
+        with:
+          context: apps/${{ matrix.service }}
+          push: true
+          tags: ${{ env.IMAGE }}:${{ env.TAG }}
+          provenance: true
+          sbom: true
+          cache-from: type=gha,scope=${{ matrix.service }}

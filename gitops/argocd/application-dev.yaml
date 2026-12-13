@@ -1,0 +1,35 @@
+# Argo CD Application for DEV. Apply it ONLY in dev-cluster (scripts/argocd-install.sh does this).
+# Desired state = kubernetes/overlays/dev in Git. CI changes image tags in that overlay; Argo CD deploys them.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ecommerce-dev
+  namespace: argocd
+  labels:
+    environment: dev
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: ecommerce
+  source:
+    repoURL: https://github.com/jamalgoogle/enterprise-k8s-platform.git
+    targetRevision: main
+    path: kubernetes/overlays/dev
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ecommerce
+  syncPolicy:
+    automated:                 # DEV: every merge to main is deployed automatically
+      prune: true
+      selfHeal: true           # drift (manual kubectl edits) is reverted automatically
+    syncOptions:
+      - ServerSideApply=true
+      - PruneLast=true
+    retry:
+      limit: 5
+      backoff: {duration: 10s, factor: 2, maxDuration: 3m}
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      jsonPointers:
+        - /spec/replicas           # owned by the HorizontalPodAutoscaler

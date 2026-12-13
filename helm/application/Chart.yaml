@@ -1,0 +1,8 @@
+apiVersion: v2
+name: ecommerce
+description: Reusable Helm packaging of the e-commerce microservices (frontend, gateway, auth, products, orders, payments)
+type: application
+version: 1.0.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.29.0-0"
+keywords: [ecommerce, microservices, enterprise-k8s-platform]

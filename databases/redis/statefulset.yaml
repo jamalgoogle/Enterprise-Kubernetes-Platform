@@ -1,0 +1,139 @@
+# Redis used purely as a cache: AOF persistence is on so a restart keeps warm data, but losing it is harmless.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: redis
+  labels:
+    app.kubernetes.io/name: redis
+    app.kubernetes.io/part-of: enterprise-k8s-platform
+    app.kubernetes.io/component: cache
+spec:
+  serviceName: redis
+  replicas: 1
+  podManagementPolicy: OrderedReady
+  updateStrategy:
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: redis
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: redis
+        app.kubernetes.io/part-of: enterprise-k8s-platform
+        app.kubernetes.io/component: cache
+    spec:
+      serviceAccountName: redis
+      automountServiceAccountToken: false
+      priorityClassName: data-critical
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      nodeSelector:
+        kubernetes.io/os: linux
+        workload-type: general
+      containers:
+      - name: redis
+        image: redis:7.4-alpine
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: redis
+          containerPort: 6379
+        env:
+        - name: REDIS_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: redis-credentials
+              key: REDIS_PASSWORD
+        - name: REDISCLI_AUTH
+          valueFrom:
+            secretKeyRef:
+              name: redis-credentials
+              key: REDIS_PASSWORD
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 200m
+            memory: 192Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: data
+          mountPath: /data
+        readinessProbe:
+          exec:
+            command:
+            - sh
+            - -c
+            - redis-cli ping | grep -q PONG
+          periodSeconds: 10
+          timeoutSeconds: 3
+        livenessProbe:
+          exec:
+            command:
+            - sh
+            - -c
+            - redis-cli ping | grep -q PONG
+          periodSeconds: 20
+          timeoutSeconds: 3
+          failureThreshold: 5
+        command:
+        - sh
+        - -c
+        - exec redis-server --requirepass "$REDIS_PASSWORD" --appendonly yes --appendfsync everysec --dir /data --maxmemory
+          128mb --maxmemory-policy allkeys-lru
+      - name: exporter
+        image: oliver006/redis_exporter:v1.62.0
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: metrics
+          containerPort: 9121
+        env:
+        - name: REDIS_ADDR
+          value: redis://localhost:6379
+        - name: REDIS_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: redis-credentials
+              key: REDIS_PASSWORD
+        resources:
+          requests:
+            cpu: 25m
+            memory: 24Mi
+          limits:
+            cpu: 100m
+            memory: 48Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+          runAsUser: 59000
+          runAsGroup: 59000
+  volumeClaimTemplates:
+  - metadata:
+      name: data
+      labels:
+        app.kubernetes.io/name: redis
+        app.kubernetes.io/part-of: enterprise-k8s-platform
+        app.kubernetes.io/component: cache
+    spec:
+      accessModes:
+      - ReadWriteOnce
+      storageClassName: ecommerce-data
+      resources:
+        requests:
+          storage: 1Gi

@@ -1,0 +1,20 @@
+{{- range $name, $svc := .Values.services }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "ecommerce.labels" (dict "root" $ "name" $name "component" $svc.component) | nindent 4 }}
+    {{- if $svc.scrape }}
+    monitoring.enterprise-k8s-platform/scrape: "true"
+    {{- end }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "ecommerce.selector" $name | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ $svc.port }}
+      targetPort: http
+{{- end }}

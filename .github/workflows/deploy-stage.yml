@@ -1,0 +1,28 @@
+name: Deploy to Stage
+
+# Promotion: whatever is running in DEV (and passed validation) moves to STAGE.
+# Add required reviewers to the "stage" GitHub Environment if you want a manual gate here too.
+on:
+  workflow_run:
+    workflows: [Deploy to Dev]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Image tag to deploy (empty = the tag currently in DEV)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  promote-stage:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    uses: ./.github/workflows/_promote.yml
+    with:
+      environment: stage
+      github_environment: stage
+      tag: ${{ inputs.tag || '' }}
+      source_env: dev

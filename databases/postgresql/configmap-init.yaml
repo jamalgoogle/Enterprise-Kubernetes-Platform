@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgresql-init
+  labels:
+    app.kubernetes.io/name: postgresql
+    app.kubernetes.io/part-of: enterprise-k8s-platform
+    app.kubernetes.io/component: database
+data:
+  01-create-databases.sh: |
+    #!/bin/sh
+    # Runs ONCE, on first initialisation of an empty data volume. One database per microservice.
+    set -e
+    for db in auth_db products_db orders_db payments_db; do
+      psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres -c "CREATE DATABASE ${db} OWNER ${POSTGRES_USER}"
+    done

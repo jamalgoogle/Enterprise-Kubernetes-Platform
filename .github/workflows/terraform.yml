@@ -1,0 +1,103 @@
+name: Terraform (AWS EKS)
+
+# fmt + validate on every change; plan on PRs; apply only on manual dispatch AFTER approval.
+# Needs repository secret AWS_ROLE_ARN (an IAM role trusted for GitHub OIDC). No long-lived AWS keys.
+on:
+  pull_request:
+    paths: ["terraform/**"]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Terraform environment directory"
+        required: true
+        default: stage
+        type: choice
+        options: [stage, prod]
+
+permissions:
+  contents: read
+  id-token: write
+  pull-requests: write
+
+env:
+  TF_VERSION: "1.10.3"
+  TF_IN_AUTOMATION: "true"
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: {terraform_version: "${{ env.TF_VERSION }}"}
+      - run: terraform fmt -check -recursive terraform/aws-eks
+      - name: Validate each environment
+        run: |
+          for env in stage prod; do
+            terraform -chdir=terraform/aws-eks/environments/$env init -backend=false -input=false
+            terraform -chdir=terraform/aws-eks/environments/$env validate
+          done
+      - uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: config
+          scan-ref: terraform/aws-eks
+          severity: HIGH,CRITICAL
+
+  plan:
+    needs: validate
+    runs-on: ubuntu-latest
+    env:
+      TF_DIR: terraform/aws-eks/environments/${{ inputs.environment || 'stage' }}
+      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+    steps:
+      - name: Skip when AWS is not configured
+        if: env.AWS_ROLE_ARN == ''
+        run: echo "AWS_ROLE_ARN not set - plan skipped (validation above still ran)"
+      - uses: actions/checkout@v4
+        if: env.AWS_ROLE_ARN != ''
+      - uses: hashicorp/setup-terraform@v3
+        if: env.AWS_ROLE_ARN != ''
+        with: {terraform_version: "${{ env.TF_VERSION }}"}
+      - uses: aws-actions/configure-aws-credentials@v4
+        if: env.AWS_ROLE_ARN != ''
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'eu-west-1' }}
+      - name: Plan
+        if: env.AWS_ROLE_ARN != ''
+        run: |
+          terraform -chdir="$TF_DIR" init -input=false -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" -backend-config="region=${{ vars.AWS_REGION || 'eu-west-1' }}"
+          terraform -chdir="$TF_DIR" plan -input=false -out=tfplan
+      - uses: actions/upload-artifact@v4
+        if: env.AWS_ROLE_ARN != ''
+        with:
+          name: tfplan
+          path: ${{ env.TF_DIR }}/tfplan
+
+  apply:
+    if: github.event_name == 'workflow_dispatch'
+    needs: plan
+    runs-on: ubuntu-latest
+    environment: infrastructure-${{ inputs.environment }}   # required reviewers = the approval gate
+    env:
+      TF_DIR: terraform/aws-eks/environments/${{ inputs.environment }}
+      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+    steps:
+      - name: Require AWS configuration
+        if: env.AWS_ROLE_ARN == ''
+        run: echo "::error::AWS_ROLE_ARN is not configured"; exit 1
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: {terraform_version: "${{ env.TF_VERSION }}"}
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'eu-west-1' }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: tfplan
+          path: ${{ env.TF_DIR }}
+      - name: Apply the reviewed plan
+        run: |
+          terraform -chdir="$TF_DIR" init -input=false -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" -backend-config="region=${{ vars.AWS_REGION || 'eu-west-1' }}"
+          terraform -chdir="$TF_DIR" apply -input=false tfplan

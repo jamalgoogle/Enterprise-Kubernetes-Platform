@@ -1,0 +1,13 @@
+# Gitleaks configuration: default rules + allowlist for documented templates.
+title = "enterprise-k8s-platform gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Templates and docs contain placeholder values only"
+paths = [
+  '''.*\.example(\.[a-z]+)?$''',
+  '''docs/.*''',
+  '''.*package-lock\.json$''',
+]

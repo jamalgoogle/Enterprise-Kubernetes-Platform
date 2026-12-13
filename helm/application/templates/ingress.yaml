@@ -1,0 +1,36 @@
+{{- if .Values.ingress.enabled }}
+{{- $ing := .Values.ingress }}
+{{- range $name, $target := dict "shop-frontend" (dict "host" $ing.hosts.frontend "service" "frontend" "port" 8080) "shop-api" (dict "host" $ing.hosts.api "service" "api-gateway" "port" 3000) }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}
+  labels:
+    app.kubernetes.io/name: {{ $name }}
+    app.kubernetes.io/part-of: enterprise-k8s-platform
+    app.kubernetes.io/component: ingress
+    environment: {{ $.Values.global.environment }}
+    managed-by: helm
+  annotations:
+    cert-manager.io/cluster-issuer: {{ $ing.clusterIssuer }}
+    nginx.ingress.kubernetes.io/ssl-redirect: {{ $ing.sslRedirect | quote }}
+    nginx.ingress.kubernetes.io/proxy-body-size: 1m
+spec:
+  ingressClassName: {{ $ing.className }}
+  tls:
+    - hosts: [{{ $target.host }}]
+      secretName: {{ $name }}-tls
+  rules:
+    - host: {{ $target.host }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $target.service }}
+                port:
+                  number: {{ $target.port }}
+{{- end }}
+{{- end }}

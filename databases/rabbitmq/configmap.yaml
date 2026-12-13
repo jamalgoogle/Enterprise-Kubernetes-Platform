@@ -1,0 +1,31 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rabbitmq-config
+  labels:
+    app.kubernetes.io/name: rabbitmq
+    app.kubernetes.io/part-of: enterprise-k8s-platform
+    app.kubernetes.io/component: broker
+data:
+  rabbitmq.conf: |
+    # Loaded from /etc/rabbitmq/conf.d/20-ecommerce.conf
+    management.load_definitions = /etc/rabbitmq/definitions.json
+    vm_memory_high_watermark.relative = 0.6
+    disk_free_limit.absolute = 256MB
+  definitions.json: |
+    {
+      "exchanges": [
+        {"name": "orders.events", "vhost": "/", "type": "topic",  "durable": true, "auto_delete": false, "internal": false, "arguments": {}},
+        {"name": "orders.dlx",    "vhost": "/", "type": "fanout", "durable": true, "auto_delete": false, "internal": false, "arguments": {}}
+      ],
+      "queues": [
+        {"name": "orders.notifications", "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-queue-type": "classic", "x-dead-letter-exchange": "orders.dlx", "x-message-ttl": 86400000}},
+        {"name": "orders.audit",         "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-queue-type": "classic", "x-dead-letter-exchange": "orders.dlx"}},
+        {"name": "orders.dead-letter",   "vhost": "/", "durable": true, "auto_delete": false, "arguments": {"x-queue-type": "classic"}}
+      ],
+      "bindings": [
+        {"source": "orders.events", "vhost": "/", "destination": "orders.notifications", "destination_type": "queue", "routing_key": "order.*",  "arguments": {}},
+        {"source": "orders.events", "vhost": "/", "destination": "orders.audit",         "destination_type": "queue", "routing_key": "order.#",  "arguments": {}},
+        {"source": "orders.dlx",    "vhost": "/", "destination": "orders.dead-letter",   "destination_type": "queue", "routing_key": "",         "arguments": {}}
+      ]
+    }

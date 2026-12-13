@@ -1,0 +1,27 @@
+# AppProject: the guard-rails for everything Argo CD may deploy for this platform.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: ecommerce
+  namespace: argocd
+spec:
+  description: E-commerce microservices platform
+  sourceRepos:
+    - https://github.com/jamalgoogle/enterprise-k8s-platform.git
+  destinations:
+    - server: https://kubernetes.default.svc     # each cluster's own Argo CD only deploys to its own cluster
+      namespace: ecommerce
+  clusterResourceWhitelist: []                   # no cluster-scoped objects: the platform team owns those (make infra-apply)
+  namespaceResourceWhitelist:
+    - group: "*"
+      kind: "*"
+  orphanedResources:
+    warn: true
+  syncWindows:
+    # No automatic production releases from Friday 18:00 UTC for 62h (until Monday 08:00).
+    # manualSync: true keeps an emergency manual sync possible.
+    - kind: deny
+      schedule: "0 18 * * 5"
+      duration: 62h
+      applications: ["ecommerce-prod"]
+      manualSync: true

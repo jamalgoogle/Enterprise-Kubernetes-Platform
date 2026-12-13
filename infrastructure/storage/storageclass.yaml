@@ -1,0 +1,12 @@
+# Data StorageClass for the databases.
+# LOCAL (Kind): uses Kind's built-in local-path provisioner; data lives on the Kind node container.
+# AWS EKS: replace with an EBS gp3 class (ebs.csi.aws.com) - see terraform/aws-eks and docs/deployment/aws-eks.md.
+# reclaimPolicy Retain: deleting a PVC never silently destroys database data.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: ecommerce-data
+provisioner: rancher.io/local-path
+reclaimPolicy: Retain
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: false

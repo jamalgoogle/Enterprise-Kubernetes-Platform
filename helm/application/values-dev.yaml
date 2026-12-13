@@ -1,0 +1,14 @@
+global:
+  environment: dev
+config:
+  LOG_LEVEL: debug
+  CORS_ORIGINS: "http://shop.dev.local:8081,https://shop.dev.local:8441"
+  SEED_SAMPLE_DATA: "true"
+  RATE_LIMIT_PER_MINUTE: "1000"
+  PAYMENT_FAILURE_RATE_PERCENT: "10"
+frontendRuntime:
+  apiBaseUrl: http://api.dev.local:8081
+ingress:
+  hosts: {frontend: shop.dev.local, api: api.dev.local}
+autoscaling:
+  maxReplicas: 3

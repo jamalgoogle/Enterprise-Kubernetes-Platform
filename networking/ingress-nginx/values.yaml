@@ -1,0 +1,26 @@
+# ingress-nginx Helm values (chart 4.11.3). Shared by all environments; per-env differences are in values-<env>.yaml.
+# NOTE: the ingress-nginx project was retired upstream in March 2026 (no further releases or security fixes).
+# It is kept here because the learning brief requires it and it works for the local simulation.
+# See docs/architecture/design-decisions.md for migration options (Gateway API, other controllers). On AWS the
+# platform uses the AWS Load Balancer Controller instead (networking/docs/ingress-to-aws-alb.md).
+controller:
+  ingressClassResource:
+    name: nginx
+    enabled: true
+    default: true
+  watchIngressWithoutClass: false
+  allowSnippetAnnotations: false           # snippets are a well-known privilege-escalation vector
+  service:
+    type: NodePort                         # Kind forwards host ports to these NodePorts (clusters/*/kind-config.yaml)
+    nodePorts:
+      http: 30080
+      https: 30443
+  config:
+    server-tokens: "false"
+    ssl-protocols: "TLSv1.2 TLSv1.3"
+    use-forwarded-headers: "false"
+    proxy-body-size: "1m"
+  metrics:
+    enabled: true                          # scraped by monitoring/prometheus/servicemonitors.yaml
+  admissionWebhooks:
+    enabled: true

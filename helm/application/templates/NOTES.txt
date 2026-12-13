@@ -1,0 +1,8 @@
+Environment : {{ .Values.global.environment }}
+Image tag   : {{ .Values.global.imageTag }}
+
+Prerequisites (NOT created by this chart): the Secrets app-secrets, postgres-credentials,
+redis-credentials, rabbitmq-credentials, the data stores (databases/), and ingress-nginx + cert-manager.
+
+Frontend : https://{{ .Values.ingress.hosts.frontend }}
+API      : https://{{ .Values.ingress.hosts.api }}

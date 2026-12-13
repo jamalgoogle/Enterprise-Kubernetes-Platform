@@ -1,0 +1,93 @@
+name: _promote (reusable)
+
+# Promotes an image tag into one environment by committing the change to Git (GitOps).
+# Argo CD then deploys it. The GitHub *environment* attached to the job provides approval gates and secrets.
+on:
+  workflow_call:
+    inputs:
+      environment:        {description: "Overlay to update: dev | stage | prod", required: true, type: string}
+      github_environment: {description: "GitHub Environment (approval gate)", required: true, type: string}
+      tag:                {description: "Image tag to deploy (empty = copy from source_env)", required: false, type: string, default: ""}
+      source_env:         {description: "Overlay whose current tag is promoted", required: false, type: string, default: ""}
+
+permissions:
+  contents: write
+
+jobs:
+  promote:
+    name: Promote to ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.github_environment }}
+    concurrency:
+      group: promote-${{ inputs.environment }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Install kustomize and kubeconform
+        run: |
+          curl -sSL https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.5.0/kustomize_v5.5.0_linux_amd64.tar.gz | tar xz kustomize
+          curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar xz kubeconform
+          sudo mv kustomize kubeconform /usr/local/bin/
+      - name: Resolve tag
+        id: tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          SOURCE_ENV: ${{ inputs.source_env }}
+        run: |
+          tag="$INPUT_TAG"
+          if [ -z "$tag" ] && [ -n "$SOURCE_ENV" ]; then
+            tag="$(python3 - "$SOURCE_ENV" <<'PY'
+          import sys, yaml
+          k = yaml.safe_load(open(f"kubernetes/overlays/{sys.argv[1]}/kustomization.yaml"))
+          print(k["images"][0]["newTag"])
+          PY
+          )"
+          fi
+          if ! echo "$tag" | grep -Eq '^[0-9a-f]{12}$|^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::refusing tag '$tag' (must be a 12-char commit SHA or semver; 'latest' is not allowed)"; exit 1
+          fi
+          echo "value=$tag" >> "$GITHUB_OUTPUT"
+      - name: Verify the images exist in GHCR
+        env:
+          TAG: ${{ steps.tag.outputs.value }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          prefix="ghcr.io/${GITHUB_REPOSITORY,,}"
+          for svc in frontend api-gateway auth-service products-service orders-service payments-service; do
+            docker manifest inspect "$prefix/$svc:$TAG" > /dev/null || { echo "::error::$prefix/$svc:$TAG not found"; exit 1; }
+          done
+      - name: Set image tags in the overlay
+        env:
+          TAG: ${{ steps.tag.outputs.value }}
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: |
+          cd "kubernetes/overlays/$ENVIRONMENT"
+          prefix="ghcr.io/${GITHUB_REPOSITORY,,}"
+          for svc in frontend api-gateway auth-service products-service orders-service payments-service; do
+            kustomize edit set image "$prefix/$svc=$prefix/$svc:$TAG"
+          done
+      - name: Validate the rendered overlay
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: |
+          kustomize build "kubernetes/overlays/$ENVIRONMENT" | kubeconform -strict -ignore-missing-schemas -summary -kubernetes-version 1.31.0 -
+      - name: Commit and push
+        env:
+          TAG: ${{ steps.tag.outputs.value }}
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "kubernetes/overlays/$ENVIRONMENT/kustomization.yaml"
+          if git diff --cached --quiet; then echo "Nothing to change - $ENVIRONMENT already on $TAG"; exit 0; fi
+          git commit -m "deploy($ENVIRONMENT): $TAG"
+          git pull --rebase origin main
+          git push origin HEAD:main
+      - name: Wait for Argo CD (optional)
+        if: ${{ vars.ARGOCD_ENABLED == 'true' }}
+        run: |
+          echo "Hook point: run 'argocd app sync ecommerce-${{ inputs.environment }}' and 'argocd app wait' here"
+          echo "once Argo CD is reachable from the runner."

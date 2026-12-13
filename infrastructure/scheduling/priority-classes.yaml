@@ -1,0 +1,24 @@
+# Higher value = scheduled first and preempts lower classes under pressure.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: data-critical
+value: 200000
+globalDefault: false
+description: "Stateful data stores (PostgreSQL, Redis, RabbitMQ). Evicted last."
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: business-critical
+value: 100000
+globalDefault: false
+description: "Customer-facing request path (frontend, gateway, auth, products, orders, payments)."
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: standard
+value: 10000
+globalDefault: true
+description: "Default for everything else."

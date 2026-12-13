@@ -1,0 +1,13 @@
+# Trivy configuration used by CI (and locally: trivy fs --config security/scanning/trivy.yaml .)
+severity:
+  - HIGH
+  - CRITICAL
+ignore-unfixed: true
+scanners:
+  - vuln
+  - secret
+  - misconfig
+exit-code: 1
+skip-dirs:
+  - node_modules
+  - docs
