@@ -68,7 +68,7 @@ jobs:
         run: |
           terraform -chdir="$TF_DIR" init -input=false -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" -backend-config="region=${{ vars.AWS_REGION || 'eu-west-1' }}"
           terraform -chdir="$TF_DIR" plan -input=false -out=tfplan
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: env.AWS_ROLE_ARN != ''
         with:
           name: tfplan
